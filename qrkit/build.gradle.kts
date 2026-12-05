@@ -13,7 +13,7 @@ group = "com.softvinax"
 version = providers.environmentVariable("LIBRARY_VERSION").orNull
     ?.takeIf { it.isNotBlank() }
     ?.removePrefix("v")
-    ?: "1.0.0"
+    ?: "1.0.1"
 
 kotlin {
     iosArm64()
@@ -49,7 +49,6 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(libs.kotlin.testJunit)
             implementation(libs.junit)
-            implementation(libs.zxing.core)
         }
     }
 }
