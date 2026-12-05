@@ -156,6 +156,20 @@ internal class Camera2ScannerController(
         } ?: ids.firstOrNull()
     }
 
+    private fun chooseAfMode(characteristics: CameraCharacteristics): Int? {
+        val modes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+            ?: return CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+        return when {
+            modes.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) ->
+                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+            modes.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) ->
+                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+            modes.contains(CaptureRequest.CONTROL_AF_MODE_AUTO) ->
+                CaptureRequest.CONTROL_AF_MODE_AUTO
+            else -> null
+        }
+    }
+
     private fun createCaptureSessionLocked(camera: CameraDevice) {
         val view = textureView
         if (view == null || !view.isAvailable) {
@@ -176,6 +190,7 @@ internal class Camera2ScannerController(
 
         val previewSize = choosePreviewSize(map, view.width, view.height)
         val analysisSize = chooseAnalysisSize(map)
+        val afMode = chooseAfMode(characteristics)
 
         val texture = view.surfaceTexture ?: return
         texture.setDefaultBufferSize(previewSize.width, previewSize.height)
@@ -220,10 +235,12 @@ internal class Camera2ScannerController(
                         try {
                             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
                             request.addTarget(surface)
-                            request.set(
-                                CaptureRequest.CONTROL_AF_MODE,
-                                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
-                            )
+                            // The analysis reader must also be a target, otherwise no frames are
+                            // delivered to it and scanning silently never runs.
+                            request.addTarget(reader.surface)
+                            if (afMode != null) {
+                                request.set(CaptureRequest.CONTROL_AF_MODE, afMode)
+                            }
                             session.setRepeatingRequest(request.build(), null, handler)
                         } catch (exception: Exception) {
                             reportError("Unable to start the camera preview: ${exception.message}")
@@ -266,38 +283,52 @@ internal class Camera2ScannerController(
         if (width <= 0 || height <= 0) return null
         val plane = image.planes.firstOrNull() ?: return null
         val buffer = plane.buffer
-        if (!buffer.hasRemaining()) return null
-
         val required = width * height
+        if (required <= 0) return null
+
         if (luminance.size < required) luminance = ByteArray(required)
         val output = luminance
-        buffer.rewind()
 
         val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
-        if (pixelStride == 1 && rowStride == width) {
-            buffer.get(output, 0, min(required, buffer.remaining()))
+        val pixelStride = plane.pixelStride.coerceAtLeast(1)
+        val base = buffer.position()
+        val limit = buffer.limit()
+        if (limit <= base) return null
+
+        // Fast path: rows are tightly packed with no padding.
+        if (pixelStride == 1 && rowStride == width && limit - base >= required) {
+            buffer.position(base)
+            buffer.get(output, 0, required)
             return output
         }
 
         val row = ByteArray(max(rowStride, width))
-        var out = 0
         for (y in 0 until height) {
-            val rowStart = y * rowStride
-            if (rowStart >= buffer.limit()) break
+            val rowStart = base + y * rowStride
+            if (rowStart >= limit) {
+                // Treat any missing rows as white rather than reusing stale frame data.
+                output.fill(0xFF.toByte(), y * width, required)
+                break
+            }
             buffer.position(rowStart)
-            val count = min(buffer.remaining(), row.size)
+            val count = min(limit - rowStart, row.size)
+            if (count <= 0) {
+                output.fill(0xFF.toByte(), y * width, (y + 1) * width)
+                continue
+            }
             buffer.get(row, 0, count)
+            val out = y * width
             if (pixelStride == 1) {
                 System.arraycopy(row, 0, output, out, min(width, count))
             } else {
                 var x = 0
-                while (x < width && x * pixelStride < count) {
-                    output[out + x] = row[x * pixelStride]
+                var src = 0
+                while (x < width && src < count) {
+                    output[out + x] = row[src]
                     x++
+                    src += pixelStride
                 }
             }
-            out += width
         }
         return output
     }
