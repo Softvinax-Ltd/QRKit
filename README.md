@@ -69,7 +69,7 @@ tests free of DI.
 
 ## Using the library
 
-Published artifacts use group `com.softvinax`, artifact `qrkit`, version `1.0.0`. Every release
+Published artifacts use group `com.softvinax`, artifact `qrkit`, version `1.0.1`. Every release
 publishes the Android, common metadata, and iOS variants together.
 
 ### JitPack (public, no consumer token)
@@ -90,7 +90,7 @@ dependencyResolutionManagement {
 Then depend on a release tag:
 
 ```kotlin
-implementation("com.github.Softvinax-Ltd.QRKit:qrkit:1.0.0")
+implementation("com.github.Softvinax-Ltd.QRKit:qrkit:1.0.1")
 ```
 
 JitPack builds on Linux, which cannot compile Apple/Kotlin-Native targets, so JitPack serves the
@@ -111,7 +111,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.softvinax:qrkit:1.0.0")
+    implementation("com.softvinax:qrkit:1.0.1")
 }
 ```
 
@@ -120,18 +120,18 @@ GitHub Packages requires authentication even when the repository is public; the 
 
 ### Publishing a release
 
-1. Tag the commit in Android Studio (`Git > Tag...`, for example `1.0.0`) and push the tag, or run
-   `git tag 1.0.0 && git push origin 1.0.0`.
+1. Tag the commit in Android Studio (`Git > Tag...`, for example `1.0.1`) and push the tag, or run
+   `git tag 1.0.1 && git push origin 1.0.1`.
 2. The [publish workflow](./.github/workflows/publish.yml) runs on a macOS runner for every tag,
    builds the Android and iOS artifacts, and publishes them to GitHub Packages. The workflow reads
    `LIBRARY_VERSION` from the tag, so the published version always matches.
-3. For JitPack, open `https://jitpack.io/#Softvinax-Ltd/QRKit/1.0.0` once and click **Get it** to
+3. For JitPack, open `https://jitpack.io/#Softvinax-Ltd/QRKit/1.0.1` once and click **Get it** to
    trigger the first build.
 
 To publish manually from a machine with the Android SDK and Xcode:
 
 ```bash
-GITHUB_TOKEN=<token-with-write:packages> ./gradlew :qrkit:publish
+LIBRARY_VERSION=1.0.1 GITHUB_TOKEN=<token-with-write:packages> ./gradlew :qrkit:publish
 ```
 
 The token needs the `write:packages` scope. The included [`jitpack.yml`](./jitpack.yml) selects
